@@ -1,0 +1,120 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>MLB roster planner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#17382d;font:16px 'Source Sans 3',system-ui,sans-serif}header{background:#103e32;color:#fff;padding:24px max(5vw,20px)}header small{color:#b9ddba}h1{font:normal clamp(32px,5vw,55px) Georgia;margin:6px 0}main{max-width:1080px;margin:26px auto;padding:0 18px}section{background:white;border:1px solid #cfd9cd;padding:22px;margin:14px 0;border-radius:10px}h2{font:normal 26px Georgia;margin:0 0 15px}label{display:grid;gap:5px;font-weight:600}.controls{display:flex;flex-wrap:wrap;align-items:end;gap:18px}select,input,button{font:inherit;padding:8px;border:1px solid #9bada1;border-radius:5px;background:white;color:inherit}button{cursor:pointer}button:hover{background:#e1efe1}.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.slots select{max-width:100%}table{border-collapse:collapse;width:100%}td,th{padding:9px;text-align:left;border-bottom:1px solid #dfe4dd}.scroll{overflow-x:auto}p{line-height:1.45}#total{font-size:20px;font-weight:650}footer{color:#475d50;margin:20px 0}.tools{display:flex;gap:10px;flex-wrap:wrap}
+@media print {header,main>section,footer{display:none}main>#memo{display:block;border:0}#memo button{display:none}main{margin:0}}
+</style>
+<header><small>FREE AGENCY INTELLIGENCE · FICTIONAL DEMO</small><h1>MLB roster planner</h1></header>
+<main><section><div class=controls><label>Club<select id=team></select></label><label>Annual signing budget ($M)<input id=budget type=number min=0 step=any></label><label>Scenario<select id=scenario><option>Base</option><option>Downside</option></select></label></div></section>
+<section><h2>Internal options</h2><p>This demo has sample players at SS and in the outfield. All three outfield slots share one list. DH uses the FanGraphs primary-DH designation. Leave other positions out. Select a WAR baseline of zero only when that is your intended assumption.</p><div class=slots id=slots></div></section>
+<section aria-live=polite><h2>Recommended lineup changes</h2><p id=total></p><div class=scroll><table><thead><tr><th>Position</th><th>Internal option</th><th>Decision</th><th>Added WAR</th><th>Annual cost</th></tr></thead><tbody id=result></tbody></table></div><p>Maximizes 2027 WAR gained over your selected incumbents under one shared annual budget. Keeping a starter uses zero additional signing dollars. Each signing fills its listed position and takes over the starter’s forecast playing time. Downside uses step 14’s stressed prices and reduces each free agent’s WAR by 0.78.</p></section>
+<section><h2>Full-contract comparison</h2><p>Compare one roster slot across 2027–2030 using base contract estimates. A shorter deal returns the job to the internal starter after expiration. All outfielders are available for corner and center field comparisons.</p>
+<div class=controls><label>Compare at position<select id=contractSlot></select></label><label>Value per added win ($M)<input id=valueWin type=number min=0.01 step=any value=10></label></div><p id=contractNote></p><div class=scroll><table><thead><tr><th>Option</th><th>Term</th><th>Commitment</th><th>Four-year WAR</th><th>Added WAR</th><th>Cost / added win</th><th>Offer ceiling</th></tr></thead><tbody id=contractRows></tbody></table></div><p>Offer ceiling equals positive added WAR times your value per win. The table ranks alternatives by that value less new contract dollars. Annual budget and downside settings apply to the lineup optimizer above.</p></section>
+<section id=memo><h2 id=memoTitle>Club strategy memo</h2><p>2027 roster planning · fictional demo</p><div id=memoBody></div><button type=button onclick="window.print()">Print strategy memo</button></section><section><h2>Move plans between computers</h2><div class=tools><button id=save>Export all team plans</button><button id=load>Import team plans</button><input hidden type=file id=file accept=".json,application/json"></div><p id=status>Export your plans to your synced project folder. Importing merges clubs from the file and replaces settings for matching clubs.</p></section>
+<footer>Four fictional hitters · Two illustrative offers · Club assignments are entered manually.</footer></main>
+<script>
+const H=[["demo1","Alex Vale",1,["SS"]],["demo2","Casey North",2.5,["SS"]],["demo3","Rowan Hill",1.4,["LF","CF","RF"]],["demo4","Jules West",2.4,["LF","CF","RF"]]];
+const F=[["Casey North","SS",2.5,1.72,8,10,"Example"],["Jules West","LF",2.4,1.62,6,8,"Example"]];
+const teams='Arizona Diamondbacks|Atlanta Braves|Baltimore Orioles|Boston Red Sox|Chicago Cubs|Chicago White Sox|Cincinnati Reds|Cleveland Guardians|Colorado Rockies|Detroit Tigers|Houston Astros|Kansas City Royals|Los Angeles Angels|Los Angeles Dodgers|Miami Marlins|Milwaukee Brewers|Minnesota Twins|New York Mets|New York Yankees|Athletics|Philadelphia Phillies|Pittsburgh Pirates|San Diego Padres|San Francisco Giants|Seattle Mariners|St. Louis Cardinals|Tampa Bay Rays|Texas Rangers|Toronto Blue Jays|Washington Nationals'.split('|');
+const positions='C 1B 2B 3B SS LF CF RF DH'.split(' '), byId=new Map(H.map(p=>[p[0],p])), el=id=>document.getElementById(id), key='mlb-demo-v2';
+let club=teams[0], plans={};
+function valid(plans){return plans && typeof plans==='object'&&!Array.isArray(plans)&&Object.entries(plans).every(([t,p])=>teams.includes(t)&&p&&Number.isFinite(p.budget)&&p.budget>=0&&['Base','Downside'].includes(p.scenario)&&p.slots&&typeof p.slots==='object'&&!Array.isArray(p.slots)&&Object.entries(p.slots).every(([s,id])=>positions.includes(s)&&(id==='zero'||byId.has(id))))}
+try {
+  const current=localStorage.getItem(key);
+  const data=JSON.parse(current ?? localStorage.getItem('mlb-demo-v1'));
+  if(valid(data)){
+    if(current===null){
+      const old=data['Seattle Mariners'];
+      if(old && Object.keys(old.slots).length===3 && old.slots.SS==='33575' && old.slots.LF==='26438' && old.slots.RF==='30361' && old.budget===35 && old.scenario==='Base') old.slots={};
+    }
+    plans=data;
+    if(current===null)persist();
+  }
+}catch{}
+function persist(){try{localStorage.setItem(key,JSON.stringify(plans))}catch{el('status').textContent='Browser saving is unavailable. Export your plans before closing.'}}
+for(const t of teams)el('team').add(new Option(t,t));
+for(const pos of positions){let label=document.createElement('label'),sel=document.createElement('select');label.textContent=pos;sel.id='slot'+pos;sel.add(new Option('Outside comparison',''));sel.add(new Option('Replacement-level baseline (0 WAR)','zero'));for(const [id,name,,eligible] of H){if(eligible.includes(pos))sel.add(new Option(name+' · '+id,id))}label.append(sel);el('slots').append(label);sel.onchange=()=>{if(sel.options[0].value==='review')sel.remove(0);if(sel.value)plans[club].slots[pos]=sel.value;else delete plans[club].slots[pos];persist();render()}}
+function show(){const p=plans[club]??={budget:35,scenario:'Base',slots:{}};el('team').value=club;el('budget').value=p.budget;el('scenario').value=p.scenario;for(const pos of positions){const sel=el('slot'+pos);if(sel.options[0].value==='review')sel.remove(0);const id=p.slots[pos];if(id&&id!=='zero'&&!byId.get(id)[3].includes(pos)){const placeholder=new Option('Review saved assignment','review');placeholder.disabled=true;sel.add(placeholder,0);sel.value='review'}else sel.value=id||'';}render()}
+
+const trajectories = {"demo1":[1,1,1,1],"demo2":[2.5,2.3,2.1,2],"demo3":[1.4,1.4,1.4,1.4],"demo4":[2.4,2.2,2,1.8]};
+const contractOffers = [["Casey North","SS","demo2",2,16],["Jules West","LF","demo4",1,6]];
+function evaluateDeal(incumbent, candidate, years, price, value) {
+  const path = incumbent.map((war, i) => i < years ? candidate[i] : war);
+  const total = path.reduce((sum, war) => sum + war, 0);
+  const gain = total - incumbent.reduce((sum, war) => sum + war, 0);
+  return {total, gain, ceiling:Math.max(0, gain * value), net:gain * value - price};
+}
+function updateContracts(){
+  const plan = plans[club], select = el('contractSlot'), previous = select.value;
+  const slots = positions.filter(pos => plan.slots[pos]);
+  select.replaceChildren();
+  for(const pos of slots) select.add(new Option(pos,pos));
+  select.value = slots.includes(previous) ? previous : (slots[0] || '');
+  const body = el('contractRows'), note = el('contractNote');
+  body.replaceChildren();
+  if(!slots.length){note.textContent='Select an internal starter above.';return}
+  const ids=Object.values(plan.slots).filter(id=>id!=='zero');
+  if(new Set(ids).size!==ids.length || slots.some(pos=>plan.slots[pos]!=='zero'&&!byId.get(plan.slots[pos])[3].includes(pos))){
+    note.textContent='Resolve the starter assignments above to compare contracts.';return
+  }
+  const value=Number(el('valueWin').value);
+  if(!Number.isFinite(value)||value<=0){note.textContent='Enter a positive value per added win.';return}
+  const pos=select.value, id=plan.slots[pos], base=trajectories[id]||[0,0,0,0];
+  const name=byId.get(id)?.[1]||'Replacement level';
+  const options=[{name:'Keep '+name,years:0,price:0,...evaluateDeal(base,base,0,0,value)}];
+  const outfield=['LF','CF','RF'];
+  for(const [player,slot,playerId,years,price] of contractOffers){
+    if(ids.includes(playerId) || !(slot===pos || outfield.includes(slot)&&outfield.includes(pos)))continue;
+    options.push({name:player,years,price,...evaluateDeal(base,trajectories[playerId],years,price,value)});
+  }
+  options.sort((a,b)=>b.net-a.net||a.price-b.price);
+  note.textContent=club+' · '+pos+' · Internal option: '+name+'. Highest net value: '+options[0].name+'.';
+  const money=n=>'$'+n.toFixed(1)+'M';
+  for(const o of options){
+    const row=body.insertRow();
+    for(const cell of [o.name,o.years||'—',money(o.price),o.total.toFixed(2),o.gain.toFixed(2),o.gain>0?money(o.price/o.gain):'—',o.years?money(o.ceiling):'—'])row.insertCell().textContent=cell;
+  }
+  return {pos,name,value,best:options[0],alternative:options.find(o=>o.years)};
+
+}
+el('contractSlot').onchange=render;
+el('valueWin').oninput=render;
+
+function memoParagraph(content){
+  const paragraph=document.createElement('p');
+  paragraph.textContent=content;
+  el('memoBody').append(paragraph);
+}
+function writeStrategy(plan,win,contract){
+  const money=n=>'$'+n.toFixed(2)+'M';
+  const signings=win.picks.filter(([, ,o])=>o.who!=='Keep internal option');
+  const retained=win.picks.filter(([, ,o])=>o.who==='Keep internal option');
+  memoParagraph(plan.scenario+' scenario · '+money(plan.budget)+' annual budget · '+win.picks.length+' of 9 positions compared.');
+  if(signings.length){
+    const changes=signings.map(([pos,inc,o])=>o.who+' at '+pos+' over '+inc+' (+'+o.gain.toFixed(2)+' WAR, '+money(o.cost)+' annually)');
+    memoParagraph('Pursue '+changes.join('; ')+'. The combined moves project to add '+win.gain.toFixed(2)+' WAR in 2027 for '+money(win.cost)+' annually, leaving '+money(Math.max(0,plan.budget-win.cost))+' available.');
+  }else{
+    memoParagraph('Stand pat at the compared positions. No affordable combination improves the projected 2027 lineup in this scenario. Preserve the '+money(plan.budget)+' signing budget.');
+  }
+  if(retained.length)memoParagraph('Keep the current baseline at '+retained.map(([pos,inc])=>pos+' ('+inc+')').join(', ')+'.');
+  if(!contract){memoParagraph(el('contractNote').textContent);return}
+  const {pos,name,value,best,alternative}=contract;
+  const annual=win.picks.find(([slot])=>slot===pos)[2];
+  let advice=best.years ? 'Target '+best.name+' on a '+best.years+'-year deal at the estimated '+money(best.price)+'. The projected gain of '+best.gain.toFixed(2)+' WAR supports a total offer up to '+money(best.ceiling)+'.' : 'Retain '+name+' at the estimated prices.';
+  if(!best.years && alternative)advice+=' The highest-ranked external option, '+alternative.name+', projects to add '+alternative.gain.toFixed(2)+' WAR. Its offer ceiling is '+money(alternative.ceiling)+' against an estimated '+money(alternative.price)+' commitment.';
+  memoParagraph('2027–2030 contract strategy at '+pos+' · '+money(value)+' per added win. '+advice);
+  if((best.years ? best.name : 'Keep internal option')!==annual.who)memoParagraph('The 2027 lineup favors '+(annual.who==='Keep internal option'?name:annual.who)+' at '+pos+'. The contract comparison weighs four seasons at base prices, independently of the annual budget.'+( ['LF','CF','RF'].includes(pos)?' It also considers candidates from all three outfield positions.':''));
+}
+function render(){
+el('memoTitle').textContent=club+' strategy memo';
+el('memoBody').replaceChildren();
+const contract=updateContracts();const p=plans[club], ids=Object.values(p.slots).filter(id=>id!=='zero'),body=el('result');body.replaceChildren();const msg=el('total');const outdated=Object.entries(p.slots).filter(([pos,id])=>id!=='zero'&&!byId.get(id)[3].includes(pos));if(outdated.length){msg.textContent='Update saved selections before comparing: '+outdated.map(([pos,id])=>pos+' ('+byId.get(id)[1]+')').join(', ')+'. Choose an eligible starter or Outside comparison.';memoParagraph(msg.textContent);return}if(!Object.keys(p.slots).length){msg.textContent='Choose at least one internal option above.';memoParagraph(msg.textContent);return}if(new Set(ids).size!==ids.length){msg.textContent='Assign each internal hitter to only one position.';memoParagraph(msg.textContent);return}if(el('budget').value===''||!el('budget').validity.valid){msg.textContent='Enter a nonnegative budget.';memoParagraph(msg.textContent);return}
+const names=new Set(ids.map(id=>byId.get(id)[1])),down=p.scenario==='Downside';let frontier=[{cost:0,gain:0,picks:[]}];
+for(const pos of positions.filter(s=>p.slots[s])){let incumbent=byId.get(p.slots[pos])||['','Replacement level',0];let options=[{who:'Keep internal option',gain:0,cost:0}];for(const [name,slot,w,d,c,dc] of F){let gain=(down?d:w)-incumbent[2];if(pos===slot&&!names.has(name)&&gain>0)options.push({who:name,gain,cost:down?dc:c})}
+let next=[];for(const state of frontier)for(const o of options){let cost=state.cost+o.cost;if(cost<=p.budget+1e-10)next.push({cost,gain:state.gain+o.gain,picks:[...state.picks,[pos,incumbent[1],o]]})}
+next.sort((a,b)=>a.cost-b.cost||b.gain-a.gain);let best=-Infinity;frontier=next.filter(v=>{if(v.gain<=best)return false;best=v.gain;return true})}
+const win=frontier.at(-1);writeStrategy(p,win,contract);msg.textContent='+'+win.gain.toFixed(2)+' WAR · $'+win.cost.toFixed(2)+'M per year · $'+(p.budget-win.cost).toFixed(2)+'M remaining';
+for(const [pos,inc,o] of win.picks){let tr=body.insertRow();for(const v of [pos,inc,o.who,'+'+o.gain.toFixed(2),'$'+o.cost.toFixed(2)+'M'])tr.insertCell().textContent=v}}
+el('team').onchange=e=>{club=e.target.value;show()};el('budget').oninput=e=>{if(e.target.value!==''&&e.target.validity.valid){plans[club].budget=Number(e.target.value);persist()}render()};el('scenario').onchange=e=>{plans[club].scenario=e.target.value;persist();render()};
+el('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,plans},null,2)],{type:'application/json'}));a.download='mlb-team-plans.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+el('load').onclick=()=>el('file').click();el('file').onchange=async e=>{try{let data=JSON.parse(await e.target.files[0].text());if(data.version!==1||!valid(data.plans))throw Error();Object.assign(plans,data.plans);persist();show();el('status').textContent='Imported '+Object.keys(data.plans).length+' team plans.'}catch{el('status').textContent='Could not import that file. Choose a JSON export from this planner.'}e.target.value=''};show();
+</script></html>
