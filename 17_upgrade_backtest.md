@@ -1,0 +1,13 @@
+# Step 17 · Retrospective roster upgrade evaluation
+
+Extract this ZIP into the project root alongside the outputs of steps 09 and 13. Run `python scripts/backtest_roster_upgrades.py` to rebuild the three reports with pandas. The ZIP includes the calculated reports.
+
+For each target year, the archived step 09 forecast multiplies conditional WAR by the probability of a batting record. Training uses outcomes through the prior season. Earlier model comparisons already examined 2026, so this evaluation is retrospective.
+
+The external pool contains players in step 13's historical sample of completed signings with a matched forecast and position. This selection uses eventual signing status and omits unsigned or unlisted players. It does not reconstruct the entire market on a particular date. For each single-team abbreviation and position, the comparison starter is the highest-PA prior-year hitter outside that signing sample, breaking ties by FanGraphs ID. Multi-team rows cannot identify a single club and are excluded from the starter pool. DH follows the prior-year FanGraphs designation, and other slots use primary fielding position. These are hypothetical matchups. Club control, depth chart, availability, contract cost and joint budget feasibility are unverified.
+
+Each WAR gap subtracts starter WAR from candidate WAR. The baseline carries forward prior WAR. The main outcome assigns zero to missing batting records, an assumption rather than verified absence from MLB. The both_recorded rows test sensitivity. Strictly positive realized gaps count as wins. Roster choices can change playing time, so observed WAR gaps are descriptive.
+
+The all_pairs gap_mae metric compares methods on identical matchups. For gain_at_least_1 each method recommends its own subset. For best_per_slot_at_least_1 each method first selects its highest-ranked available candidate at that position. These counts repeat players across clubs, and each slot decision is independent of the budget optimizer. Hit rates are descriptive sample proportions, not calibrated probabilities. The all_pairs hit_pct column simply describes the realized fraction of positive gaps.
+
+In 2026, 127 of 183 projected upgrades of at least one WAR finished ahead (69.4%). Prior-season WAR recommended 359 and hit on 209 (58.2%). Across all 1,467 matchups, average absolute gap error was 1.50 versus 1.84 WAR. Restricting to pairs with both records yielded 98 of 150 versus 166 of 300. In 2025, the one-WAR threshold yielded 120 of 174 versus 180 of 375. These results support the forecast as a screening tool, while typical errors leave considerable uncertainty around individual recommendations.
